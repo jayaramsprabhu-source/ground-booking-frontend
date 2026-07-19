@@ -184,6 +184,13 @@ button:disabled {
   font-size: 12px;
 }
 
+.btn-payment {
+  background-color: #2f9e44;
+  color: white;
+  padding: 6px 12px;
+  font-size: 12px;
+}
+
 .table-scroll {
   overflow-x: auto;
 }
@@ -328,6 +335,10 @@ tbody tr:hover {
   min-height: 60px;
 }
 
+.payment-modal {
+  max-width: 420px;
+}
+
 .modal-buttons {
   display: flex;
   justify-content: flex-end;
@@ -377,83 +388,6 @@ tbody tr:hover {
 .nav-link.active {
   background-color: #3b5bdb;
   color: white;
-}
-
-@media (max-width: 900px) {
-  .layout-row {
-    flex-direction: column;
-  }
-  .form-card {
-    flex: 1 1 auto;
-    width: 100%;
-  }
-}
-
-.btn-payment {
-  background-color: #2f9e44;
-  color: white;
-  padding: 6px 12px;
-  font-size: 12px;
-}
-
-.payment-modal {
-  max-width: 420px;
-}
-
-.payments-toolbar {
-  display: flex;
-  gap: 10px;
-  margin-bottom: 14px;
-}
-
-.payments-toolbar input {
-  flex: 1;
-}
-
-.payments-toolbar select {
-  flex: 0 0 180px;
-}
-
-.summary-bar {
-  background-color: #f1f3f6;
-  padding: 8px 14px;
-  border-radius: 6px;
-  font-size: 12.5px;
-  color: #444;
-  margin-bottom: 14px;
-}
-
-.method-badge {
-  padding: 4px 10px;
-  border-radius: 12px;
-  font-size: 11px;
-  font-weight: 600;
-  display: inline-block;
-}
-
-.method-cash {
-  background-color: #d3f9d8;
-  color: #2b8a3e;
-}
-
-.method-googlepay {
-  background-color: #d0ebff;
-  color: #1864ab;
-}
-
-.method-phonepe {
-  background-color: #e5dbff;
-  color: #5f3dc4;
-}
-
-.method-upi {
-  background-color: #fff3bf;
-  color: #e67700;
-}
-
-.method-banktransfer {
-  background-color: #eef0f3;
-  color: #495057;
 }
 
 .tab-row {
@@ -611,8 +545,308 @@ tbody tr:hover {
   color: #495057;
 }
 
+.calendar-layout {
+  display: flex;
+  gap: 18px;
+  align-items: flex-start;
+  width: 100%;
+}
+
+.calendar-card {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.calendar-detail-card {
+  flex: 0 0 260px;
+  min-width: 0;
+}
+
+.calendar-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.calendar-month-label {
+  font-size: 17px;
+  font-weight: 700;
+  color: #1a1a2e;
+}
+
+.calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  width: 100%;
+}
+
+.calendar-grid-header {
+  margin-bottom: 6px;
+}
+
+.calendar-day-name {
+  text-align: center;
+  font-size: 11px;
+  font-weight: 600;
+  color: #888;
+  text-transform: uppercase;
+  padding-bottom: 6px;
+}
+
+.calendar-cell {
+  aspect-ratio: 1 / 0.85;
+  border: 1px solid #e4e7ec;
+  border-radius: 6px;
+  padding: 6px;
+  cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.calendar-cell.empty {
+  border: none;
+  cursor: default;
+}
+
+.calendar-cell:hover:not(.empty) {
+  background-color: #f1f3f6;
+}
+
+.calendar-cell.today {
+  border-color: #adb5bd;
+  border-width: 1px;
+  position: relative;
+}
+
+.calendar-cell.today::after {
+  content: '';
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: #868e96;
+}
+
+.calendar-cell.selected {
+  background-color: #3b5bdb;
+  border-color: #3b5bdb;
+  border-width: 2px;
+}
+
+.calendar-cell.selected:hover {
+  background-color: #3b5bdb;
+}
+
+.calendar-cell.selected .calendar-cell-date {
+  color: white;
+}
+
+.calendar-cell.selected.today::after {
+  background-color: #d0d9ff;
+}
+
+.calendar-cell-date {
+  font-size: 13px;
+  font-weight: 700;
+  color: #333;
+  margin-bottom: 4px;
+}
+
+.calendar-cell-dots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  align-items: center;
+  overflow: hidden;
+}
+
+.cal-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.dot-pending { background-color: #f0ad4e; }
+.dot-booked { background-color: #4c6ef5; }
+.dot-advance { background-color: #ffd43b; }
+.dot-paid { background-color: #2f9e44; }
+.dot-cancelled { background-color: #e03131; }
+.dot-default { background-color: #adb5bd; }
+
+.cal-more {
+  font-size: 10px;
+  color: #666;
+}
+
+.calendar-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid #f1f3f6;
+  font-size: 11px;
+  color: #555;
+}
+
+.calendar-legend span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.empty-day-msg {
+  color: #888;
+  font-size: 13px;
+  padding: 20px 0;
+  text-align: center;
+}
+
+.day-bookings-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.day-booking-item {
+  border: 1px solid #e4e7ec;
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.day-booking-time {
+  font-size: 11px;
+  color: #666;
+  font-weight: 600;
+}
+
+.day-booking-main {
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+}
+
+.day-booking-sub {
+  font-size: 11px;
+  color: #888;
+}
+
+.view-toggle {
+  display: flex;
+  gap: 6px;
+}
+
+.year-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 10px;
+  width: 100%;
+}
+
+.mini-month {
+  border: 1px solid #e4e7ec;
+  border-radius: 8px;
+  padding: 8px;
+  min-width: 0;
+}
+
+.mini-month-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: #1a1a2e;
+  margin-bottom: 6px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mini-month-label:hover {
+  color: #3b5bdb;
+}
+
+.mini-month-count {
+  background-color: #3b5bdb;
+  color: white;
+  font-size: 9px;
+  padding: 1px 5px;
+  border-radius: 8px;
+  font-weight: 600;
+}
+
+.mini-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 1px;
+}
+
+.mini-cell {
+  aspect-ratio: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 8.5px;
+  color: #666;
+  border-radius: 2px;
+  cursor: pointer;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.mini-cell.empty {
+  cursor: default;
+}
+
+.mini-cell:hover:not(.empty) {
+  background-color: #e9ecef;
+}
+
+.mini-cell.mini-today {
+  border: 1px solid #3b5bdb;
+  font-weight: 700;
+}
+
+.dot-pending-bg { background-color: #ffe8cc; color: #b5560a; font-weight: 600; }
+.dot-booked-bg { background-color: #d0ebff; color: #1864ab; font-weight: 600; }
+.dot-advance-bg { background-color: #fff3bf; color: #e67700; font-weight: 600; }
+.dot-paid-bg { background-color: #d3f9d8; color: #2b8a3e; font-weight: 600; }
+.dot-cancelled-bg { background-color: #ffe3e3; color: #c92a2a; font-weight: 600; }
+.dot-default-bg { background-color: #f1f3f6; color: #555; }
+
+@media (max-width: 1100px) {
+  .year-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 900px) {
+  .layout-row {
+    flex-direction: column;
+  }
+  .form-card {
+    flex: 1 1 auto;
+    width: 100%;
+  }
   .summary-cards {
     grid-template-columns: repeat(2, 1fr);
+  }
+  .calendar-layout {
+    flex-direction: column;
+  }
+  .calendar-detail-card {
+    width: 100%;
   }
 }

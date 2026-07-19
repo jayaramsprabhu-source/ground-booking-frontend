@@ -5,19 +5,31 @@ import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContai
 const PAYMENTS_URL = 'http://localhost:5001/api/payments';
 const BOOKINGS_URL = 'http://localhost:5001/api/bookings';
 
+function getISTNow() {
+  const now = new Date();
+  return new Date(now.getTime() + (now.getTimezoneOffset() + 330) * 60000);
+}
+
+function formatDate(d) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
 function todayStr() {
-  return new Date().toISOString().substring(0, 10);
+  return formatDate(getISTNow());
 }
 
 function daysAgoStr(n) {
-  const d = new Date();
+  const d = getISTNow();
   d.setDate(d.getDate() - n);
-  return d.toISOString().substring(0, 10);
+  return formatDate(d);
 }
 
 function startOfMonthStr() {
-  const d = new Date();
-  return new Date(d.getFullYear(), d.getMonth(), 1).toISOString().substring(0, 10);
+  const d = getISTNow();
+  return formatDate(new Date(d.getFullYear(), d.getMonth(), 1));
 }
 
 function downloadCSV(rows, filename) {

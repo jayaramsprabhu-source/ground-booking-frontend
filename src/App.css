@@ -70,7 +70,7 @@ label {
   letter-spacing: 0.3px;
 }
 
-input, textarea {
+input, textarea, select {
   width: 100%;
   padding: 6px 9px;
   font-size: 12.5px;
@@ -82,11 +82,11 @@ input, textarea {
   transition: border-color 0.15s, box-shadow 0.15s, background-color 0.15s;
 }
 
-input:hover, textarea:hover {
+input:hover, textarea:hover, select:hover {
   border-color: #b8c0cc;
 }
 
-input:focus, textarea:focus {
+input:focus, textarea:focus, select:focus {
   border-color: #3b5bdb;
   background-color: white;
   box-shadow: 0 0 0 3px rgba(59, 91, 219, 0.12);
@@ -95,6 +95,15 @@ input:focus, textarea:focus {
 textarea {
   min-height: 34px;
   resize: vertical;
+}
+
+.time-row {
+  display: flex;
+  gap: 6px;
+}
+
+.time-row select {
+  flex: 1;
 }
 
 .button-row {
@@ -124,6 +133,11 @@ button:active {
   transform: scale(0.98);
 }
 
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .btn-primary {
   background-color: #3b5bdb;
   color: white;
@@ -139,6 +153,7 @@ button:active {
 .action-buttons {
   display: flex;
   gap: 8px;
+  flex-wrap: wrap;
 }
 
 .btn-edit {
@@ -150,6 +165,20 @@ button:active {
 
 .btn-delete {
   background-color: #e03131;
+  color: white;
+  padding: 6px 12px;
+  font-size: 12px;
+}
+
+.btn-override {
+  background-color: #4c6ef5;
+  color: white;
+  padding: 6px 12px;
+  font-size: 12px;
+}
+
+.btn-cancel {
+  background-color: #868e96;
   color: white;
   padding: 6px 12px;
   font-size: 12px;
@@ -195,6 +224,73 @@ tbody tr:hover {
   background-color: #eef2ff;
 }
 
+.warning-box {
+  background-color: #fff3bf;
+  color: #7a5c00;
+  border: 1.5px solid #ffd43b;
+  border-radius: 6px;
+  padding: 10px 12px;
+  font-size: 12.5px;
+  margin-bottom: 12px;
+  line-height: 1.4;
+}
+
+.info-box {
+  background-color: #e7f5ff;
+  color: #1864ab;
+  border: 1.5px solid #a5d8ff;
+  border-radius: 6px;
+  padding: 10px 12px;
+  font-size: 12.5px;
+  margin-bottom: 12px;
+  line-height: 1.4;
+}
+
+.override-tag {
+  font-size: 10.5px;
+  color: #666;
+  margin-top: 4px;
+  font-style: italic;
+}
+
+.status-badge {
+  padding: 4px 10px;
+  border-radius: 12px;
+  font-size: 11px;
+  font-weight: 600;
+  display: inline-block;
+}
+
+.status-pending {
+  background-color: #ffe8cc;
+  color: #b5560a;
+}
+
+.status-booked {
+  background-color: #d0ebff;
+  color: #1864ab;
+}
+
+.status-advancepaid {
+  background-color: #fff3bf;
+  color: #e67700;
+}
+
+.status-paid {
+  background-color: #d3f9d8;
+  color: #2b8a3e;
+}
+
+.status-available {
+  background-color: #eef0f3;
+  color: #555;
+}
+
+.status-cancelled {
+  background-color: #ffe3e3;
+  color: #c92a2a;
+}
+
 .modal-overlay {
   position: fixed;
   top: 0; left: 0; right: 0; bottom: 0;
@@ -228,6 +324,10 @@ tbody tr:hover {
   line-height: 1.5;
 }
 
+.override-modal textarea {
+  min-height: 60px;
+}
+
 .modal-buttons {
   display: flex;
   justify-content: flex-end;
@@ -240,6 +340,45 @@ tbody tr:hover {
   padding: 8px 18px;
 }
 
+.top-nav {
+  background-color: #1a1a2e;
+  padding: 14px 30px;
+  display: flex;
+  align-items: center;
+  gap: 30px;
+}
+
+.nav-brand {
+  color: white;
+  font-weight: 700;
+  font-size: 17px;
+}
+
+.nav-links {
+  display: flex;
+  gap: 8px;
+}
+
+.nav-link {
+  color: #b8bfd1;
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 8px 16px;
+  border-radius: 6px;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.nav-link:hover {
+  background-color: rgba(255,255,255,0.08);
+  color: white;
+}
+
+.nav-link.active {
+  background-color: #3b5bdb;
+  color: white;
+}
+
 @media (max-width: 900px) {
   .layout-row {
     flex-direction: column;
@@ -247,5 +386,233 @@ tbody tr:hover {
   .form-card {
     flex: 1 1 auto;
     width: 100%;
+  }
+}
+
+.btn-payment {
+  background-color: #2f9e44;
+  color: white;
+  padding: 6px 12px;
+  font-size: 12px;
+}
+
+.payment-modal {
+  max-width: 420px;
+}
+
+.payments-toolbar {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.payments-toolbar input {
+  flex: 1;
+}
+
+.payments-toolbar select {
+  flex: 0 0 180px;
+}
+
+.summary-bar {
+  background-color: #f1f3f6;
+  padding: 8px 14px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  color: #444;
+  margin-bottom: 14px;
+}
+
+.method-badge {
+  padding: 4px 10px;
+  border-radius: 12px;
+  font-size: 11px;
+  font-weight: 600;
+  display: inline-block;
+}
+
+.method-cash {
+  background-color: #d3f9d8;
+  color: #2b8a3e;
+}
+
+.method-googlepay {
+  background-color: #d0ebff;
+  color: #1864ab;
+}
+
+.method-phonepe {
+  background-color: #e5dbff;
+  color: #5f3dc4;
+}
+
+.method-upi {
+  background-color: #fff3bf;
+  color: #e67700;
+}
+
+.method-banktransfer {
+  background-color: #eef0f3;
+  color: #495057;
+}
+
+.tab-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.tab-btn {
+  background-color: white;
+  color: #444;
+  border: 1.5px solid #d5dae1;
+  padding: 9px 18px;
+  font-size: 13px;
+}
+
+.tab-btn.active {
+  background-color: #1a1a2e;
+  color: white;
+  border-color: #1a1a2e;
+}
+
+.date-filter-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+
+.chip {
+  background-color: #f1f3f6;
+  color: #444;
+  border: 1.5px solid #d5dae1;
+  padding: 6px 14px;
+  font-size: 12px;
+  border-radius: 20px;
+}
+
+.chip.active {
+  background-color: #3b5bdb;
+  color: white;
+  border-color: #3b5bdb;
+}
+
+.summary-cards {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.summary-card {
+  padding: 14px 16px;
+  border-radius: 8px;
+  border: 1.5px solid #d5dae1;
+}
+
+.summary-card.cash {
+  background-color: #ebfbee;
+  border-color: #b2f2bb;
+}
+
+.summary-card.digital {
+  background-color: #e7f5ff;
+  border-color: #a5d8ff;
+}
+
+.summary-card.total {
+  background-color: #edf2ff;
+  border-color: #bac8ff;
+}
+
+.summary-card.count {
+  background-color: #f8f9fa;
+  border-color: #d5dae1;
+}
+
+.summary-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+  color: #666;
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+
+.summary-value {
+  font-size: 20px;
+  font-weight: 700;
+  color: #1a1a2e;
+}
+
+.chart-wrap {
+  margin-bottom: 18px;
+  background-color: #fafbfc;
+  border-radius: 8px;
+  padding: 10px;
+  border: 1px solid #f1f3f6;
+}
+
+.payments-toolbar {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.payments-toolbar input {
+  flex: 1;
+}
+
+.payments-toolbar select {
+  flex: 0 0 180px;
+}
+
+.summary-bar {
+  background-color: #f1f3f6;
+  padding: 8px 14px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  color: #444;
+  margin-bottom: 14px;
+}
+
+.method-badge {
+  padding: 4px 10px;
+  border-radius: 12px;
+  font-size: 11px;
+  font-weight: 600;
+  display: inline-block;
+}
+
+.method-cash {
+  background-color: #d3f9d8;
+  color: #2b8a3e;
+}
+
+.method-googlepay {
+  background-color: #d0ebff;
+  color: #1864ab;
+}
+
+.method-phonepe {
+  background-color: #e5dbff;
+  color: #5f3dc4;
+}
+
+.method-upi {
+  background-color: #fff3bf;
+  color: #e67700;
+}
+
+.method-banktransfer {
+  background-color: #eef0f3;
+  color: #495057;
+}
+
+@media (max-width: 900px) {
+  .summary-cards {
+    grid-template-columns: repeat(2, 1fr);
   }
 }

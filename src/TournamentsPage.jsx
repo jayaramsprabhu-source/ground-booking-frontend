@@ -5,8 +5,38 @@ import Papa from 'papaparse';
 const API = 'http://localhost:5001/api';
 
 const emptyTournamentForm = { name: '', total_teams: '', start_date: '', status: 'Upcoming', prize_money: '' };
-const emptyFixtureForm = { team_a_id: '', team_b_id: '', match_date: '', stage: 'League' };
+const emptyFixtureForm = {
+  team_a_id: '', team_b_id: '', match_date: '',
+  start_hour: '', start_min: '', start_ampm: 'AM',
+  end_hour: '', end_min: '', end_ampm: 'AM',
+  stage: 'League'
+};
 const STAGES = ['League', 'Quarter Final', 'Semi Final', 'Final'];
+const HOURS = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0'));
+const MINUTES = ['00', '15', '30', '45'];
+
+function to24Hour(hour, min, ampm) {
+  if (!hour || !min || !ampm) return null;
+  let h = parseInt(hour, 10);
+  if (ampm === 'AM' && h === 12) h = 0;
+  if (ampm === 'PM' && h !== 12) h += 12;
+  return `${String(h).padStart(2, '0')}:${min}`;
+}
+
+function toMinutes(hhmm) {
+  if (!hhmm) return null;
+  const [h, m] = hhmm.split(':').map(Number);
+  return h * 60 + m;
+}
+
+function to12Hour(hhmm) {
+  if (!hhmm) return '';
+  const [h, m] = hhmm.split(':').map(Number);
+  const ampm = h >= 12 ? 'PM' : 'AM';
+  let hour12 = h % 12;
+  if (hour12 === 0) hour12 = 12;
+  return `${String(hour12).padStart(2, '0')}:${String(m).padStart(2, '0')} ${ampm}`;
+}
 
 function downloadCSV(content, filename) {
   const blob = new Blob([content], { type: 'text/csv' });
@@ -31,6 +61,7 @@ function TournamentsPage() {
   const [registeredTeams, setRegisteredTeams] = useState([]);
   const [addTeamId, setAddTeamId] = useState('');
 
+  const [allBookings, setAllBookings] = useState([]);
   const [fixtures, setFixtures] = useState([]);
   const [fixtureForm, setFixtureForm] = useState(emptyFixtureForm);
   const [editingFixtureId, setEditingFixtureId] = useState(null);
@@ -38,6 +69,8 @@ function TournamentsPage() {
   const [resultTarget, setResultTarget] = useState(null);
   const [resultForm, setResultForm] = useState({ outcome: 'Not Played', winner_team_id: '', result: '' });
   const [importMessage, setImportMessage] = useState(null);
+  const [fixtureConflict, setFixtureConflict] = useState(null);
+  const [fixtureSubmitError, setFixtureSubmitError] = useState(null);
 
   const [standings, setStandings] = useState([]);
 
@@ -51,9 +84,15 @@ function TournamentsPage() {
     setAllTeams(res.data);
   };
 
+  const fetchAllBookings = async () => {
+    const res = await axios.get(`${API}/bookings`);
+    setAllBookings(res.data);
+  };
+
   useEffect(() => {
     fetchTournaments();
     fetchAllTeams();
+    fetchAllBookings();
   }, []);
 
   const fetchRegisteredTeams = async (tournamentId) => {
@@ -86,6 +125,7 @@ function TournamentsPage() {
     fetchFixtures(selectedTournament.id);
     fetchStandings(selectedTournament.id);
     fetchTournaments();
+    fetchAllBookings();
   };
 
   // --- Tournament CRUD ---
@@ -153,44 +193,123 @@ function TournamentsPage() {
 
   // --- Fixtures ---
 
-  const handleFixtureChange = (e) => setFixtureForm({ ...fixtureForm, [e.target.name]: e.target.value });
+  const fixtureStart = to24Hour(fixtureForm.start_hour, fixtureForm.start_min, fixtureForm.start_ampm);
+  const fixtureEnd = to24Hour(fixtureForm.end_hour, fixtureForm.end_min, fixtureForm.end_ampm);
+
+  useEffect(() => {
+    if (!fixtureForm.match_date || !fixtureStart || !fixtureEnd) {
+      setFixtureConflict(null);
+      return;
+    }
+    const newStart = toMinutes(fixtureStart);
+    const newEnd = toMinutes(fixtureEnd);
+    if (newEnd <= newStart) {
+      setFixtureConflict({ invalidRange: true });
+      return;
+    }
+
+    const bookingClash = allBookings.find((b) => {
+      if (!b.date || b.date.substring(0, 10) !== fixtureForm.match_date) return false;
+      if (b.status === 'Cancelled') return false;
+      const exStart = toMinutes(b.start_time?.substring(0, 5));
+      const exEnd = toMinutes(b.end_time?.substring(0, 5));
+      if (exStart === null || exEnd === null) return false;
+      return exStart < newEnd && exEnd > newStart;
+    });
+    if (bookingClash) {
+      setFixtureConflict({ type: 'booking', team_name: bookingClash.team_name, start_time: bookingClash.start_time, end_time: bookingClash.end_time, status: bookingClash.status });
+      return;
+    }
+
+    const fixtureClash = fixtures.find((f) => {
+      if (f.id === editingFixtureId) return false;
+      if (!f.match_date || f.match_date.substring(0, 10) !== fixtureForm.match_date) return false;
+      const exStart = toMinutes(f.start_time?.substring(0, 5));
+      const exEnd = toMinutes(f.end_time?.substring(0, 5));
+      if (exStart === null || exEnd === null) return false;
+      return exStart < newEnd && exEnd > newStart;
+    });
+    if (fixtureClash) {
+      setFixtureConflict({ type: 'fixture', team_a_name: fixtureClash.team_a_name, team_b_name: fixtureClash.team_b_name, start_time: fixtureClash.start_time, end_time: fixtureClash.end_time });
+      return;
+    }
+
+    setFixtureConflict(null);
+  }, [fixtureForm.match_date, fixtureStart, fixtureEnd, allBookings, fixtures, editingFixtureId]);
+
+  const handleFixtureChange = (e) => {
+    setFixtureForm({ ...fixtureForm, [e.target.name]: e.target.value });
+    setFixtureSubmitError(null);
+  };
 
   const handleFixtureSubmit = async (e) => {
     e.preventDefault();
-    if (!selectedTournament) return;
+    if (!selectedTournament || fixtureConflict) return;
     if (fixtureForm.team_a_id === fixtureForm.team_b_id) {
       alert('Team A and Team B must be different');
       return;
     }
-    if (editingFixtureId) {
-      const existing = fixtures.find((f) => f.id === editingFixtureId);
-      await axios.put(`${API}/matches/${editingFixtureId}`, {
-        ...fixtureForm,
-        result: existing?.result || '',
-        outcome: existing?.outcome || 'Not Played',
-        winner_team_id: existing?.winner_team_id || null
-      });
-    } else {
-      await axios.post(`${API}/tournaments/${selectedTournament.id}/matches`, fixtureForm);
+    const payload = {
+      team_a_id: fixtureForm.team_a_id,
+      team_b_id: fixtureForm.team_b_id,
+      match_date: fixtureForm.match_date,
+      start_time: fixtureStart,
+      end_time: fixtureEnd,
+      stage: fixtureForm.stage
+    };
+    try {
+      if (editingFixtureId) {
+        const existing = fixtures.find((f) => f.id === editingFixtureId);
+        await axios.put(`${API}/matches/${editingFixtureId}`, {
+          ...payload,
+          result: existing?.result || '',
+          outcome: existing?.outcome || 'Not Played',
+          winner_team_id: existing?.winner_team_id || null
+        });
+      } else {
+        await axios.post(`${API}/tournaments/${selectedTournament.id}/matches`, payload);
+      }
+      setFixtureForm(emptyFixtureForm);
+      setEditingFixtureId(null);
+      setFixtureSubmitError(null);
+      refreshTournamentData();
+    } catch (err) {
+      if (err.response?.status === 409) {
+        setFixtureSubmitError(err.response.data.error);
+      } else {
+        setFixtureSubmitError('Failed to save fixture.');
+      }
     }
-    setFixtureForm(emptyFixtureForm);
-    setEditingFixtureId(null);
-    refreshTournamentData();
   };
 
   const handleFixtureEdit = (f) => {
+    const sh = f.start_time?.substring(0, 5);
+    const eh = f.end_time?.substring(0, 5);
+    const [sHH, sMM] = sh ? sh.split(':') : ['', ''];
+    const [eHH, eMM] = eh ? eh.split(':') : ['', ''];
+    const sHour24 = parseInt(sHH, 10);
+    const eHour24 = parseInt(eHH, 10);
+
     setFixtureForm({
       team_a_id: f.team_a_id || '',
       team_b_id: f.team_b_id || '',
       match_date: f.match_date ? f.match_date.substring(0, 10) : '',
+      start_hour: sHH ? String(sHour24 % 12 === 0 ? 12 : sHour24 % 12).padStart(2, '0') : '',
+      start_min: sMM || '',
+      start_ampm: sHour24 >= 12 ? 'PM' : 'AM',
+      end_hour: eHH ? String(eHour24 % 12 === 0 ? 12 : eHour24 % 12).padStart(2, '0') : '',
+      end_min: eMM || '',
+      end_ampm: eHour24 >= 12 ? 'PM' : 'AM',
       stage: f.stage || 'League'
     });
     setEditingFixtureId(f.id);
+    setFixtureSubmitError(null);
   };
 
   const handleFixtureClearOrCancel = () => {
     setFixtureForm(emptyFixtureForm);
     setEditingFixtureId(null);
+    setFixtureSubmitError(null);
   };
 
   const confirmDeleteFixture = async () => {
@@ -215,6 +334,8 @@ function TournamentsPage() {
       team_a_id: resultTarget.team_a_id,
       team_b_id: resultTarget.team_b_id,
       match_date: resultTarget.match_date ? resultTarget.match_date.substring(0, 10) : null,
+      start_time: resultTarget.start_time,
+      end_time: resultTarget.end_time,
       stage: resultTarget.stage,
       result: resultForm.result,
       outcome: resultForm.outcome,
@@ -230,13 +351,13 @@ function TournamentsPage() {
 
   const handleDownloadTemplate = () => {
     const teamNames = registeredTeams.map((t) => t.name).join(' | ');
-    let csv = 'Team A,Team B,Date,Stage\n';
+    let csv = 'Team A,Team B,Date,Start Time,End Time,Stage\n';
     if (registeredTeams.length >= 2) {
-      csv += `${registeredTeams[0].name},${registeredTeams[1].name},2026-08-01,League\n`;
+      csv += `${registeredTeams[0].name},${registeredTeams[1].name},2026-08-01,06:00,10:00,League\n`;
     } else {
-      csv += 'Sample Team A,Sample Team B,2026-08-01,League\n';
+      csv += 'Sample Team A,Sample Team B,2026-08-01,06:00,10:00,League\n';
     }
-    csv += `\n# Registered teams (copy exact names): ${teamNames}\n`;
+    csv += `\n# Registered teams (copy exact names): ${teamNames}\n# Time format: 24-hour HH:MM (e.g. 14:30 for 2:30 PM)\n`;
     downloadCSV(csv, `fixture_template_${selectedTournament.name.replace(/\s/g, '_')}.csv`);
   };
 
@@ -265,6 +386,8 @@ function TournamentsPage() {
             team_a_id: teamA.id,
             team_b_id: teamB.id,
             match_date: row['Date'] || null,
+            start_time: row['Start Time'] || null,
+            end_time: row['End Time'] || null,
             stage: row['Stage'] || 'League'
           });
         });
@@ -429,6 +552,24 @@ function TournamentsPage() {
               <div className="layout-row" style={{ marginBottom: 16 }}>
                 <div className="card form-card" style={{ boxShadow: 'none', border: '1px solid #e4e7ec' }}>
                   <h2>{editingFixtureId ? 'Edit Fixture' : 'Add Fixture'}</h2>
+
+                  {fixtureConflict?.invalidRange && (
+                    <div className="warning-box">⚠️ End time must be after start time.</div>
+                  )}
+                  {fixtureConflict?.type === 'booking' && (
+                    <div className="warning-box">
+                      ⚠️ Ground already booked by <strong>{fixtureConflict.team_name}</strong> ({to12Hour(fixtureConflict.start_time?.substring(0,5))} - {to12Hour(fixtureConflict.end_time?.substring(0,5))}, {fixtureConflict.status}).
+                    </div>
+                  )}
+                  {fixtureConflict?.type === 'fixture' && (
+                    <div className="warning-box">
+                      ⚠️ Overlaps with fixture <strong>{fixtureConflict.team_a_name} vs {fixtureConflict.team_b_name}</strong> ({to12Hour(fixtureConflict.start_time?.substring(0,5))} - {to12Hour(fixtureConflict.end_time?.substring(0,5))}).
+                    </div>
+                  )}
+                  {fixtureSubmitError && (
+                    <div className="warning-box">⚠️ {fixtureSubmitError}</div>
+                  )}
+
                   <form onSubmit={handleFixtureSubmit} className="form-stack">
                     <div>
                       <label>Team A *</label>
@@ -445,8 +586,42 @@ function TournamentsPage() {
                       </select>
                     </div>
                     <div>
-                      <label>Match Date</label>
-                      <input type="date" name="match_date" value={fixtureForm.match_date} onChange={handleFixtureChange} />
+                      <label>Match Date *</label>
+                      <input type="date" name="match_date" value={fixtureForm.match_date} onChange={handleFixtureChange} required />
+                    </div>
+                    <div>
+                      <label>Start Time *</label>
+                      <div className="time-row">
+                        <select name="start_hour" value={fixtureForm.start_hour} onChange={handleFixtureChange} required>
+                          <option value="">HH</option>
+                          {HOURS.map((h) => <option key={h} value={h}>{h}</option>)}
+                        </select>
+                        <select name="start_min" value={fixtureForm.start_min} onChange={handleFixtureChange} required>
+                          <option value="">MM</option>
+                          {MINUTES.map((m) => <option key={m} value={m}>{m}</option>)}
+                        </select>
+                        <select name="start_ampm" value={fixtureForm.start_ampm} onChange={handleFixtureChange}>
+                          <option value="AM">AM</option>
+                          <option value="PM">PM</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div>
+                      <label>End Time *</label>
+                      <div className="time-row">
+                        <select name="end_hour" value={fixtureForm.end_hour} onChange={handleFixtureChange} required>
+                          <option value="">HH</option>
+                          {HOURS.map((h) => <option key={h} value={h}>{h}</option>)}
+                        </select>
+                        <select name="end_min" value={fixtureForm.end_min} onChange={handleFixtureChange} required>
+                          <option value="">MM</option>
+                          {MINUTES.map((m) => <option key={m} value={m}>{m}</option>)}
+                        </select>
+                        <select name="end_ampm" value={fixtureForm.end_ampm} onChange={handleFixtureChange}>
+                          <option value="AM">AM</option>
+                          <option value="PM">PM</option>
+                        </select>
+                      </div>
                     </div>
                     <div>
                       <label>Stage</label>
@@ -455,7 +630,9 @@ function TournamentsPage() {
                       </select>
                     </div>
                     <div className="button-row">
-                      <button type="submit" className="btn-primary">{editingFixtureId ? 'Update' : 'Add Fixture'}</button>
+                      <button type="submit" className="btn-primary" disabled={!!fixtureConflict}>
+                        {editingFixtureId ? 'Update' : 'Add Fixture'}
+                      </button>
                       <button type="button" className="btn-secondary" onClick={handleFixtureClearOrCancel}>
                         {editingFixtureId ? 'Cancel' : 'Clear'}
                       </button>
@@ -466,7 +643,7 @@ function TournamentsPage() {
                 <div className="card list-card" style={{ boxShadow: 'none', border: '1px solid #e4e7ec' }}>
                   <h2>Bulk Import via CSV</h2>
                   <p style={{ fontSize: 12.5, color: '#555', marginBottom: 12, lineHeight: 1.5 }}>
-                    Download the template, fill in matchups in Excel using exact registered team names, then upload it back to create many fixtures at once.
+                    Download the template, fill in matchups in Excel using exact registered team names and 24-hour times (e.g. 14:30), then upload it back to create many fixtures at once.
                   </p>
                   <div className="button-row" style={{ borderTop: 'none', paddingTop: 0 }}>
                     <button type="button" className="btn-secondary" onClick={handleDownloadTemplate}>
@@ -489,17 +666,19 @@ function TournamentsPage() {
                 <table>
                   <thead>
                     <tr>
-                      <th>Date</th><th>Stage</th><th>Team A</th><th>Team B</th>
+                      <th>Date</th><th>Start</th><th>End</th><th>Stage</th><th>Team A</th><th>Team B</th>
                       <th>Result</th><th>Actions</th>
                     </tr>
                   </thead>
                   <tbody>
                     {fixtures.length === 0 ? (
-                      <tr><td colSpan="6" style={{ textAlign: 'center', color: '#888', padding: 20 }}>No fixtures yet</td></tr>
+                      <tr><td colSpan="8" style={{ textAlign: 'center', color: '#888', padding: 20 }}>No fixtures yet</td></tr>
                     ) : (
                       fixtures.map((f) => (
                         <tr key={f.id}>
                           <td>{f.match_date ? f.match_date.substring(0, 10) : '—'}</td>
+                          <td>{to12Hour(f.start_time?.substring(0,5))}</td>
+                          <td>{to12Hour(f.end_time?.substring(0,5))}</td>
                           <td>{f.stage}</td>
                           <td>{f.team_a_name}</td>
                           <td>{f.team_b_name}</td>

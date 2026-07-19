@@ -850,3 +850,57 @@ tbody tr:hover {
     width: 100%;
   }
 }
+
+.dash-summary-cards {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.quick-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.quick-action-btn {
+  background-color: #edf2ff;
+  color: #3b5bdb;
+  border: 1.5px solid #bac8ff;
+  padding: 10px 14px;
+  font-size: 13px;
+  text-align: left;
+  border-radius: 8px;
+}
+
+.quick-action-btn:hover {
+  background-color: #dbe4ff;
+}
+
+.tournament-mini-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tournament-mini-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border: 1px solid #e4e7ec;
+  border-radius: 8px;
+  padding: 10px 12px;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.tournament-mini-item:hover {
+  background-color: #f1f3f6;
+}
+
+@media (max-width: 900px) {
+  .dash-summary-cards {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}

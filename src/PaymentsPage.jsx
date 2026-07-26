@@ -32,6 +32,10 @@ function startOfMonthStr() {
   return formatDate(new Date(d.getFullYear(), d.getMonth(), 1));
 }
 
+function bookingTotalBalance(b) {
+  return (parseFloat(b.team_balance) || 0) + (parseFloat(b.opponent_balance) || 0);
+}
+
 function downloadCSV(rows, filename) {
   if (rows.length === 0) return;
   const headers = Object.keys(rows[0]);
@@ -80,6 +84,8 @@ function PaymentsPage() {
     const q = search.toLowerCase();
     const matchesSearch =
       p.team_name?.toLowerCase().includes(q) ||
+      p.opponent_team_name?.toLowerCase().includes(q) ||
+      p.paid_by_team_name?.toLowerCase().includes(q) ||
       p.transaction_ref?.toLowerCase().includes(q) ||
       p.received_by?.toLowerCase().includes(q) ||
       p.notes?.toLowerCase().includes(q);
@@ -109,14 +115,16 @@ function PaymentsPage() {
   }, [filteredPayments]);
 
   const outstandingBookings = bookings.filter(
-    (b) => parseFloat(b.balance) > 0 && b.status !== 'Cancelled'
+    (b) => bookingTotalBalance(b) > 0 && b.status !== 'Cancelled'
   );
-  const totalOutstanding = outstandingBookings.reduce((sum, b) => sum + parseFloat(b.balance || 0), 0);
+  const totalOutstanding = outstandingBookings.reduce((sum, b) => sum + bookingTotalBalance(b), 0);
 
   const handleExport = () => {
     const rows = filteredPayments.map((p) => ({
       Date: p.payment_date ? p.payment_date.substring(0, 10) : '',
       Team: p.team_name || '',
+      Opponent: p.opponent_team_name || '',
+      'Paid By': p.paid_by_team_name || '',
       'Booking Date': p.booking_date ? p.booking_date.substring(0, 10) : '',
       Amount: p.amount,
       Method: p.payment_method,
@@ -200,7 +208,7 @@ function PaymentsPage() {
             <div className="payments-toolbar">
               <input
                 type="text"
-                placeholder="Search by team, reference, received by, or notes..."
+                placeholder="Search by team, paid by, reference, received by, or notes..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
@@ -219,8 +227,8 @@ function PaymentsPage() {
               <table>
                 <thead>
                   <tr>
-                    <th>Date</th><th>Team</th><th>Booking Date</th><th>Amount</th>
-                    <th>Method</th><th>Reference</th><th>Received By</th><th>Notes</th>
+                    <th>Date</th><th>Team(s)</th><th>Paid By</th><th>Booking Date</th><th>Amount</th>
+                    <th>Method</th><th>Reference</th><th>Notes</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -234,7 +242,8 @@ function PaymentsPage() {
                     filteredPayments.map((p) => (
                       <tr key={p.id}>
                         <td>{p.payment_date ? p.payment_date.substring(0, 10) : ''}</td>
-                        <td>{p.team_name || '—'}</td>
+                        <td>{p.team_name || '—'}{p.opponent_team_name ? ` vs ${p.opponent_team_name}` : ''}</td>
+                        <td><strong>{p.paid_by_team_name || '—'}</strong></td>
                         <td>{p.booking_date ? p.booking_date.substring(0, 10) : ''}</td>
                         <td>₹{p.amount}</td>
                         <td>
@@ -243,7 +252,6 @@ function PaymentsPage() {
                           </span>
                         </td>
                         <td>{p.transaction_ref || '—'}</td>
-                        <td>{p.received_by || '—'}</td>
                         <td>{p.notes || '—'}</td>
                       </tr>
                     ))
@@ -265,33 +273,45 @@ function PaymentsPage() {
             <table>
               <thead>
                 <tr>
-                  <th>Date</th><th>Team</th><th>Mobile</th><th>Total Fee</th>
-                  <th>Paid</th><th>Balance Due</th><th>Status</th>
+                  <th>Date</th><th>Team</th><th>Fee</th><th>Paid</th><th>Balance</th><th>Status</th>
                 </tr>
               </thead>
               <tbody>
                 {outstandingBookings.length === 0 ? (
                   <tr>
-                    <td colSpan="7" style={{ textAlign: 'center', color: '#888', padding: 20 }}>
+                    <td colSpan="6" style={{ textAlign: 'center', color: '#888', padding: 20 }}>
                       No outstanding dues — all bookings settled
                     </td>
                   </tr>
                 ) : (
-                  outstandingBookings.map((b) => (
-                    <tr key={b.id}>
-                      <td>{b.date ? b.date.substring(0, 10) : ''}</td>
-                      <td>{b.team_name}</td>
-                      <td>{b.mobile}</td>
-                      <td>₹{b.total_fee}</td>
-                      <td>₹{b.advance_paid}</td>
-                      <td><strong>₹{b.balance}</strong></td>
-                      <td>
-                        <span className={`status-badge status-${(b.status || '').replace(/\s/g, '').toLowerCase()}`}>
-                          {b.status}
-                        </span>
-                      </td>
-                    </tr>
-                  ))
+                  outstandingBookings.flatMap((b) => {
+                    const rows = [];
+                    if (parseFloat(b.team_balance) > 0) {
+                      rows.push(
+                        <tr key={`${b.id}-team`}>
+                          <td>{b.date ? b.date.substring(0, 10) : ''}</td>
+                          <td>{b.team_name}</td>
+                          <td>₹{b.team_fee}</td>
+                          <td>₹{b.team_paid}</td>
+                          <td><strong>₹{b.team_balance}</strong></td>
+                          <td><span className={`status-badge status-${(b.status || '').replace(/\s/g, '').toLowerCase()}`}>{b.status}</span></td>
+                        </tr>
+                      );
+                    }
+                    if (b.opponent_team_id && parseFloat(b.opponent_balance) > 0) {
+                      rows.push(
+                        <tr key={`${b.id}-opp`}>
+                          <td>{b.date ? b.date.substring(0, 10) : ''}</td>
+                          <td>{b.opponent_team_name}</td>
+                          <td>₹{b.opponent_fee}</td>
+                          <td>₹{b.opponent_paid}</td>
+                          <td><strong>₹{b.opponent_balance}</strong></td>
+                          <td><span className={`status-badge status-${(b.status || '').replace(/\s/g, '').toLowerCase()}`}>{b.status}</span></td>
+                        </tr>
+                      );
+                    }
+                    return rows;
+                  })
                 )}
               </tbody>
             </table>

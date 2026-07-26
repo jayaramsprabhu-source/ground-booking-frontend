@@ -1,7 +1,9 @@
 import { useState, useEffect, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 
 const BOOKINGS_URL = 'http://localhost:5001/api/bookings';
+const DAY_OVERVIEW_URL = 'http://localhost:5001/api/day-overview';
 
 const MONTH_NAMES = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 const MONTH_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -27,10 +29,9 @@ function dateKey(y, m, d) {
 
 function statusDotClass(status) {
   const s = (status || '').toLowerCase();
-  if (s === 'pending') return 'dot-pending';
-  if (s === 'booked') return 'dot-booked';
-  if (s === 'advance paid') return 'dot-advance';
-  if (s === 'paid') return 'dot-paid';
+  if (s === 'awaiting confirmation') return 'dot-pending';
+  if (s === 'confirmed') return 'dot-booked';
+  if (s === 'fully settled') return 'dot-paid';
   if (s === 'cancelled') return 'dot-cancelled';
   return 'dot-default';
 }
@@ -77,6 +78,7 @@ function MiniMonth({ year, month, bookingsByDate, todayKey, onSelectDay, onSelec
 }
 
 function CalendarPage() {
+  const navigate = useNavigate();
   const [bookings, setBookings] = useState([]);
   const [viewMode, setViewMode] = useState('month');
   const [viewDate, setViewDate] = useState(getISTNow());
@@ -84,15 +86,25 @@ function CalendarPage() {
     const ist = getISTNow();
     return dateKey(ist.getFullYear(), ist.getMonth(), ist.getDate());
   });
+  const [dayData, setDayData] = useState({ bookings: [], inquiries: [], fixtures: [] });
 
   const fetchBookings = async () => {
     const res = await axios.get(BOOKINGS_URL);
     setBookings(res.data);
   };
 
+  const fetchDayOverview = async (date) => {
+    const res = await axios.get(`${DAY_OVERVIEW_URL}/${date}`);
+    setDayData(res.data);
+  };
+
   useEffect(() => {
     fetchBookings();
   }, []);
+
+  useEffect(() => {
+    if (selectedDate) fetchDayOverview(selectedDate);
+  }, [selectedDate]);
 
   const year = viewDate.getFullYear();
   const month = viewDate.getMonth();
@@ -127,10 +139,6 @@ function CalendarPage() {
   for (let i = 0; i < firstDayOfMonth; i++) cells.push(null);
   for (let d = 1; d <= daysInMonth; d++) cells.push(d);
 
-  const selectedBookings = (bookingsByDate[selectedDate] || []).slice().sort((a, b) =>
-    (a.start_time || '').localeCompare(b.start_time || '')
-  );
-
   const handleYearDaySelect = (key, m) => {
     setSelectedDate(key);
     setViewDate(new Date(year, m, 1));
@@ -141,6 +149,9 @@ function CalendarPage() {
     setViewDate(new Date(year, m, 1));
     setViewMode('month');
   };
+
+  const goToInquiries = () => navigate('/inquiries');
+  const goToTournaments = () => navigate('/tournaments');
 
   return (
     <div className="page-container">
@@ -219,31 +230,73 @@ function CalendarPage() {
           )}
 
           <div className="calendar-legend">
-            <span><span className="cal-dot dot-pending"></span> Pending</span>
-            <span><span className="cal-dot dot-booked"></span> Booked</span>
-            <span><span className="cal-dot dot-advance"></span> Advance Paid</span>
-            <span><span className="cal-dot dot-paid"></span> Paid</span>
+            <span><span className="cal-dot dot-pending"></span> Awaiting Confirmation</span>
+            <span><span className="cal-dot dot-booked"></span> Confirmed</span>
+            <span><span className="cal-dot dot-paid"></span> Fully Settled</span>
             <span><span className="cal-dot dot-cancelled"></span> Cancelled</span>
           </div>
         </div>
 
         <div className="card calendar-detail-card">
           <h2>{selectedDate}</h2>
-          {selectedBookings.length === 0 ? (
+
+          <h3 style={{ fontSize: 13, color: '#555', marginBottom: 8 }}>Bookings</h3>
+          {dayData.bookings.length === 0 ? (
             <div className="empty-day-msg">No bookings on this day</div>
           ) : (
-            <div className="day-bookings-list">
-              {selectedBookings.map((b) => (
+            <div className="day-bookings-list" style={{ marginBottom: 18 }}>
+              {dayData.bookings.map((b) => (
                 <div key={b.id} className="day-booking-item">
                   <div className="day-booking-time">
                     {to12Hour(b.start_time?.substring(0,5))} – {to12Hour(b.end_time?.substring(0,5))}
                   </div>
                   <div className="day-booking-main">
-                    <strong>{b.team_name}</strong>
-                    <span className="day-booking-sub">{b.format} · {b.ground}</span>
+                    <strong>{b.team_name}{b.opponent_team_name ? ` vs ${b.opponent_team_name}` : ''}</strong>
                   </div>
                   <span className={`status-badge status-${(b.status || '').replace(/\s/g, '').toLowerCase()}`}>
                     {b.status}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <h3 style={{ fontSize: 13, color: '#555', marginBottom: 8 }}>Open Inquiries</h3>
+          {dayData.inquiries.length === 0 ? (
+            <div className="empty-day-msg">No open inquiries for this day</div>
+          ) : (
+            <div className="day-bookings-list" style={{ marginBottom: 18 }}>
+              {dayData.inquiries.map((inq) => (
+                <div key={inq.id} className="day-booking-item inquiry-item" onClick={goToInquiries}>
+                  <div className="day-booking-time">
+                    {to12Hour(inq.start_time?.substring(0,5))} – {to12Hour(inq.end_time?.substring(0,5))} (wanted)
+                  </div>
+                  <div className="day-booking-main">
+                    <strong>{inq.team_name}</strong>
+                    <span className="day-booking-sub">{inq.ball_type} · {inq.format} · {inq.team_size}</span>
+                  </div>
+                  <span className="status-badge status-pending">Manage →</span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <h3 style={{ fontSize: 13, color: '#555', marginBottom: 8 }}>🏆 Tournament Fixtures</h3>
+          {(!dayData.fixtures || dayData.fixtures.length === 0) ? (
+            <div className="empty-day-msg">No fixtures scheduled for this day</div>
+          ) : (
+            <div className="day-bookings-list">
+              {dayData.fixtures.map((f) => (
+                <div key={f.id} className="day-booking-item fixture-item" onClick={goToTournaments}>
+                  <div className="day-booking-time">
+                    {to12Hour(f.start_time?.substring(0,5))} – {to12Hour(f.end_time?.substring(0,5))}
+                  </div>
+                  <div className="day-booking-main">
+                    <strong>{f.team_a_name} vs {f.team_b_name}</strong>
+                    <span className="day-booking-sub">{f.tournament_name} · {f.stage}</span>
+                  </div>
+                  <span className={`status-badge ${f.outcome === 'Not Played' ? 'status-pending' : 'status-fullysettled'}`}>
+                    {f.outcome === 'Not Played' ? 'Upcoming' : f.outcome}
                   </span>
                 </div>
               ))}

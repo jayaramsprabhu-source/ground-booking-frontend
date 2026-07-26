@@ -904,3 +904,38 @@ tbody tr:hover {
     grid-template-columns: repeat(2, 1fr);
   }
 }
+
+.status-awaitingconfirmation {
+  background-color: #ffe8cc;
+  color: #b5560a;
+}
+
+.status-confirmed {
+  background-color: #d0ebff;
+  color: #1864ab;
+}
+
+.status-fullysettled {
+  background-color: #d3f9d8;
+  color: #2b8a3e;
+}
+
+.fixture-item {
+  cursor: pointer;
+  border-color: #ffe066;
+  background-color: #fffbea;
+}
+
+.fixture-item:hover {
+  background-color: #fff3bf;
+}
+
+.inquiry-item {
+  cursor: pointer;
+  border-color: #ffd8a8;
+  background-color: #fff9f0;
+}
+
+.inquiry-item:hover {
+  background-color: #ffedd5;
+}

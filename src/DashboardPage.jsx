@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 
@@ -35,6 +35,14 @@ function to12Hour(hhmm) {
   return `${String(hour12).padStart(2, '0')}:${String(m).padStart(2, '0')} ${ampm}`;
 }
 
+function bookingTotalFee(b) {
+  return (parseFloat(b.team_fee) || 0) + (parseFloat(b.opponent_fee) || 0);
+}
+
+function bookingTotalBalance(b) {
+  return (parseFloat(b.team_balance) || 0) + (parseFloat(b.opponent_balance) || 0);
+}
+
 function DashboardPage() {
   const navigate = useNavigate();
   const [teams, setTeams] = useState([]);
@@ -42,24 +50,27 @@ function DashboardPage() {
   const [payments, setPayments] = useState([]);
   const [expenses, setExpenses] = useState([]);
   const [tournaments, setTournaments] = useState([]);
+  const [inquiries, setInquiries] = useState([]);
   const [loading, setLoading] = useState(true);
   const [period, setPeriod] = useState('today');
 
   useEffect(() => {
     const fetchAll = async () => {
       try {
-        const [tRes, bRes, pRes, eRes, trRes] = await Promise.all([
+        const [tRes, bRes, pRes, eRes, trRes, iRes] = await Promise.all([
           axios.get(`${API}/teams`),
           axios.get(`${API}/bookings`),
           axios.get(`${API}/payments`),
           axios.get(`${API}/expenses`),
-          axios.get(`${API}/tournaments`)
+          axios.get(`${API}/tournaments`),
+          axios.get(`${API}/inquiries`)
         ]);
         setTeams(tRes.data);
         setBookings(bRes.data);
         setPayments(pRes.data);
         setExpenses(eRes.data);
         setTournaments(trRes.data);
+        setInquiries(iRes.data);
       } catch (err) {
         console.error(err);
       } finally {
@@ -72,12 +83,12 @@ function DashboardPage() {
   const istNow = getISTNow();
   const todayKey = formatDate(istNow);
 
-  const periodRange = useMemo(() => {
+  const periodRange = (() => {
     if (period === 'today') return { from: todayKey, to: todayKey };
     if (period === 'week') return { from: formatDate(startOfWeek(istNow)), to: todayKey };
     if (period === 'month') return { from: formatDate(startOfMonth(istNow)), to: todayKey };
     return { from: todayKey, to: todayKey };
-  }, [period]);
+  })();
 
   const inRange = (dateStr) => {
     if (!dateStr) return false;
@@ -103,10 +114,12 @@ function DashboardPage() {
     .filter((b) => b.date && b.date.substring(0, 10) === todayKey && b.status !== 'Cancelled')
     .sort((a, b) => (a.start_time || '').localeCompare(b.start_time || ''));
 
+  const openInquiriesCount = inquiries.filter((i) => i.status === 'Open').length;
+
   const pendingBookings = bookings.filter(
-    (b) => parseFloat(b.balance) > 0 && b.status !== 'Cancelled'
+    (b) => bookingTotalBalance(b) > 0 && b.status !== 'Cancelled'
   );
-  const totalPending = pendingBookings.reduce((sum, b) => sum + parseFloat(b.balance || 0), 0);
+  const totalPending = pendingBookings.reduce((sum, b) => sum + bookingTotalBalance(b), 0);
 
   const upcomingTournaments = tournaments
     .filter((t) => t.status !== 'Completed')
@@ -149,8 +162,8 @@ function DashboardPage() {
           </div>
         </div>
         <div className="summary-card count">
-          <div className="summary-label">{periodLabel} Bookings</div>
-          <div className="summary-value">{periodBookingsCount}</div>
+          <div className="summary-label">Open Inquiries</div>
+          <div className="summary-value">{openInquiriesCount}</div>
         </div>
       </div>
 
@@ -167,7 +180,7 @@ function DashboardPage() {
                     {to12Hour(b.start_time?.substring(0,5))} – {to12Hour(b.end_time?.substring(0,5))}
                   </div>
                   <div className="day-booking-main">
-                    <strong>{b.team_name}</strong>
+                    <strong>{b.team_name}{b.opponent_team_name ? ` vs ${b.opponent_team_name}` : ''}</strong>
                     <span className="day-booking-sub">{b.format} · {b.ground}</span>
                   </div>
                   <span className={`status-badge status-${(b.status || '').replace(/\s/g, '').toLowerCase()}`}>
@@ -183,6 +196,7 @@ function DashboardPage() {
           <h2>Quick Actions</h2>
           <div className="quick-actions">
             <button className="quick-action-btn" onClick={() => navigate('/teams')}>Add Team</button>
+            <button className="quick-action-btn" onClick={() => navigate('/inquiries')}>Log Inquiry</button>
             <button className="quick-action-btn" onClick={() => navigate('/bookings')}>New Booking</button>
             <button className="quick-action-btn" onClick={() => navigate('/payments')}>View Payments</button>
             <button className="quick-action-btn" onClick={() => navigate('/tournaments')}>Manage Tournaments</button>
@@ -219,15 +233,14 @@ function DashboardPage() {
           <div className="table-scroll">
             <table>
               <thead>
-                <tr><th>Date</th><th>Team</th><th>Mobile</th><th>Balance</th><th>Status</th></tr>
+                <tr><th>Date</th><th>Team(s)</th><th>Balance</th><th>Status</th></tr>
               </thead>
               <tbody>
                 {pendingBookings.slice(0, 5).map((b) => (
                   <tr key={b.id} onClick={() => navigate('/bookings')} style={{ cursor: 'pointer' }}>
                     <td>{b.date ? b.date.substring(0, 10) : ''}</td>
-                    <td>{b.team_name}</td>
-                    <td>{b.mobile}</td>
-                    <td><strong>₹{b.balance}</strong></td>
+                    <td>{b.team_name}{b.opponent_team_name ? ` vs ${b.opponent_team_name}` : ''}</td>
+                    <td><strong>₹{bookingTotalBalance(b).toFixed(2)}</strong></td>
                     <td>
                       <span className={`status-badge status-${(b.status || '').replace(/\s/g, '').toLowerCase()}`}>
                         {b.status}
@@ -240,7 +253,7 @@ function DashboardPage() {
           </div>
           {pendingBookings.length > 5 && (
             <div style={{ fontSize: 12, color: '#888', marginTop: 10 }}>
-              +{pendingBookings.length - 5} more — view all in Payments → Outstanding Dues
+              +{pendingBookings.length - 5} more — view all in Bookings
             </div>
           )}
         </div>

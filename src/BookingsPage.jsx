@@ -6,16 +6,19 @@ const TEAMS_URL = 'http://localhost:5001/api/teams';
 const PAYMENTS_URL = 'http://localhost:5001/api/payments';
 
 const emptyForm = {
-  team_id: '', date: '',
+  team_id: '', opponent_team_id: '', date: '',
   start_hour: '', start_min: '', start_ampm: 'AM',
   end_hour: '', end_min: '', end_ampm: 'AM',
-  format: '', ground: '', total_fee: '', remarks: ''
+  format: 'T20', ball_type: 'Red', team_size: '11 vs 11',
+  ground: 'Ground 1', team_fee: '', opponent_fee: '', remarks: ''
 };
 
-const emptyPayment = { amount: '', payment_method: 'Cash', transaction_ref: '', notes: '' };
+const emptyPayment = { amount: '', payment_method: 'Cash', transaction_ref: '', notes: '', paid_by_team_id: '' };
 
 const HOURS = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0'));
 const MINUTES = ['00', '15', '30', '45'];
+const FORMATS = ['T20', 'T25', 'T30', 'Hundred'];
+const TEAM_SIZES = ['11 vs 11', '9 vs 9', '8 vs 8', '6 vs 6'];
 
 function to24Hour(hour, min, ampm) {
   if (!hour || !min || !ampm) return null;
@@ -38,6 +41,25 @@ function to12Hour(hhmm) {
   let hour12 = h % 12;
   if (hour12 === 0) hour12 = 12;
   return `${String(hour12).padStart(2, '0')}:${String(m).padStart(2, '0')} ${ampm}`;
+}
+
+function paymentStatus(fee, paid) {
+  const f = parseFloat(fee) || 0;
+  const p = parseFloat(paid) || 0;
+  if (f <= 0) return 'N/A';
+  if (p <= 0) return 'Unpaid';
+  if (p < f) return 'Partially Paid';
+  return 'Settled';
+}
+
+function statusClass(s) {
+  const map = {
+    'Unpaid': 'status-cancelled',
+    'Partially Paid': 'status-advancepaid',
+    'Settled': 'status-paid',
+    'N/A': 'status-available'
+  };
+  return map[s] || 'status-available';
 }
 
 function BookingsPage() {
@@ -114,12 +136,16 @@ function BookingsPage() {
     }
     const payload = {
       team_id: form.team_id,
+      opponent_team_id: form.opponent_team_id || null,
       date: form.date,
       start_time,
       end_time,
       format: form.format,
+      ball_type: form.ball_type,
+      team_size: form.team_size,
       ground: form.ground,
-      total_fee: form.total_fee,
+      team_fee: form.team_fee,
+      opponent_fee: form.opponent_team_id ? form.opponent_fee : 0,
       remarks: form.remarks
     };
     try {
@@ -154,6 +180,7 @@ function BookingsPage() {
 
     setForm({
       team_id: booking.team_id || '',
+      opponent_team_id: booking.opponent_team_id || '',
       date: booking.date ? booking.date.substring(0, 10) : '',
       start_hour: sHH ? String(sHour24 % 12 === 0 ? 12 : sHour24 % 12).padStart(2, '0') : '',
       start_min: sMM || '',
@@ -161,16 +188,19 @@ function BookingsPage() {
       end_hour: eHH ? String(eHour24 % 12 === 0 ? 12 : eHour24 % 12).padStart(2, '0') : '',
       end_min: eMM || '',
       end_ampm: eHour24 >= 12 ? 'PM' : 'AM',
-      format: booking.format || '',
+      format: booking.format || 'T20',
+      ball_type: booking.ball_type || 'Red',
+      team_size: booking.team_size || '11 vs 11',
       ground: booking.ground || '',
-      total_fee: booking.total_fee || '',
+      team_fee: booking.team_fee || '',
+      opponent_fee: booking.opponent_fee || '',
       remarks: booking.remarks || ''
     });
     setEditingId(booking.id);
     setSubmitError(null);
   };
 
-  const handleClearOrCancel = () => {
+  const handleCancelOrClear = () => {
     setForm(emptyForm);
     setEditingId(null);
     setSubmitError(null);
@@ -179,7 +209,7 @@ function BookingsPage() {
   const confirmDelete = async () => {
     if (!deleteTarget) return;
     await axios.delete(`${BOOKINGS_URL}/${deleteTarget.id}`);
-    if (editingId === deleteTarget.id) handleClearOrCancel();
+    if (editingId === deleteTarget.id) handleCancelOrClear();
     setDeleteTarget(null);
     fetchBookings();
   };
@@ -206,9 +236,14 @@ function BookingsPage() {
     }
   };
 
-  const openPaymentModal = (booking) => {
-    setPaymentTarget(booking);
-    setPaymentForm({ ...emptyPayment, amount: booking.balance });
+  const openPaymentModal = (booking, forTeam) => {
+    setPaymentTarget({ ...booking, _forTeam: forTeam });
+    const amount = forTeam === 'main' ? booking.team_balance : booking.opponent_balance;
+    setPaymentForm({
+      ...emptyPayment,
+      amount,
+      paid_by_team_id: forTeam === 'main' ? booking.team_id : booking.opponent_team_id
+    });
     setPaymentError(null);
   };
 
@@ -224,8 +259,9 @@ function BookingsPage() {
       setPaymentError('Enter a valid amount greater than 0.');
       return;
     }
-    if (amt > parseFloat(paymentTarget.balance)) {
-      setPaymentError(`Amount cannot exceed the remaining balance of ₹${paymentTarget.balance}.`);
+    const relevantBalance = paymentTarget._forTeam === 'main' ? paymentTarget.team_balance : paymentTarget.opponent_balance;
+    if (amt > parseFloat(relevantBalance)) {
+      setPaymentError(`Amount cannot exceed the remaining balance of ₹${relevantBalance}.`);
       return;
     }
     try {
@@ -235,13 +271,14 @@ function BookingsPage() {
         payment_method: paymentForm.payment_method,
         transaction_ref: paymentForm.transaction_ref,
         received_by: 'Admin',
-        notes: paymentForm.notes
+        notes: paymentForm.notes,
+        paid_by_team_id: paymentForm.paid_by_team_id
       });
       setPaymentTarget(null);
       setPaymentForm(emptyPayment);
       fetchBookings();
     } catch (err) {
-      setPaymentError('Failed to record payment. Please try again.');
+      setPaymentError(err.response?.data?.error || 'Failed to record payment. Please try again.');
     }
   };
 
@@ -249,6 +286,7 @@ function BookingsPage() {
     const q = search.toLowerCase();
     return (
       b.team_name?.toLowerCase().includes(q) ||
+      b.opponent_team_name?.toLowerCase().includes(q) ||
       b.ground?.toLowerCase().includes(q) ||
       b.format?.toLowerCase().includes(q) ||
       b.status?.toLowerCase().includes(q)
@@ -278,16 +316,25 @@ function BookingsPage() {
           )}
           {!editingId && (
             <div className="info-box">
-              New bookings start as <strong>Pending</strong>. They confirm automatically once a payment is recorded, or an admin can override.
+              New bookings start as <strong>Awaiting Confirmation</strong>. They become <strong>Confirmed</strong> once a payment is recorded, or an admin overrides.
             </div>
           )}
 
           <form onSubmit={handleSubmit} className="form-stack">
             <div>
-              <label>Select Team *</label>
+              <label>Team *</label>
               <select name="team_id" value={form.team_id} onChange={handleChange} required>
                 <option value="">-- Choose team --</option>
                 {teams.map((t) => (
+                  <option key={t.id} value={t.id}>{t.name}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label>Opponent Team (optional)</label>
+              <select name="opponent_team_id" value={form.opponent_team_id} onChange={handleChange}>
+                <option value="">-- Solo booking, no opponent --</option>
+                {teams.filter((t) => String(t.id) !== String(form.team_id)).map((t) => (
                   <option key={t.id} value={t.id}>{t.name}</option>
                 ))}
               </select>
@@ -335,16 +382,37 @@ function BookingsPage() {
 
             <div>
               <label>Format</label>
-              <input name="format" placeholder="e.g. T20, Hundred" value={form.format} onChange={handleChange} />
+              <select name="format" value={form.format} onChange={handleChange}>
+                {FORMATS.map((f) => <option key={f} value={f}>{f}</option>)}
+              </select>
+            </div>
+            <div>
+              <label>Ball Type</label>
+              <select name="ball_type" value={form.ball_type} onChange={handleChange}>
+                <option value="Red">Red</option>
+                <option value="White">White</option>
+              </select>
+            </div>
+            <div>
+              <label>Team Size</label>
+              <select name="team_size" value={form.team_size} onChange={handleChange}>
+                {TEAM_SIZES.map((s) => <option key={s} value={s}>{s}</option>)}
+              </select>
             </div>
             <div>
               <label>Ground</label>
               <input name="ground" placeholder="e.g. Ground 1" value={form.ground} onChange={handleChange} />
             </div>
             <div>
-              <label>Total Fee (₹)</label>
-              <input type="number" name="total_fee" value={form.total_fee} onChange={handleChange} />
+              <label>{form.opponent_team_id ? "Team's Fee (₹)" : 'Total Fee (₹)'}</label>
+              <input type="number" name="team_fee" value={form.team_fee} onChange={handleChange} />
             </div>
+            {form.opponent_team_id && (
+              <div>
+                <label>Opponent's Fee (₹)</label>
+                <input type="number" name="opponent_fee" value={form.opponent_fee} onChange={handleChange} />
+              </div>
+            )}
             <div>
               <label>Remarks</label>
               <textarea name="remarks" value={form.remarks} onChange={handleChange} />
@@ -353,7 +421,7 @@ function BookingsPage() {
               <button type="submit" className="btn-primary" disabled={!!conflictWarning}>
                 {editingId ? 'Update Booking' : 'Submit Request'}
               </button>
-              <button type="button" className="btn-secondary" onClick={handleClearOrCancel}>
+              <button type="button" className="btn-secondary" onClick={handleCancelOrClear}>
                 {editingId ? 'Cancel' : 'Clear'}
               </button>
             </div>
@@ -364,7 +432,7 @@ function BookingsPage() {
           <h2>All Bookings</h2>
           <input
             type="text"
-            placeholder="Search by team, ground, format, or status..."
+            placeholder="Search by team, opponent, ground, format, or status..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             style={{ marginBottom: 14 }}
@@ -373,53 +441,71 @@ function BookingsPage() {
             <table>
               <thead>
                 <tr>
-                  <th>Date</th><th>Start</th><th>End</th><th>Team</th><th>Format</th>
-                  <th>Ground</th><th>Fee</th><th>Paid</th><th>Balance</th>
-                  <th>Status</th><th>Actions</th>
+                  <th>Date</th><th>Time</th><th>Team(s)</th><th>Format</th>
+                  <th>Team Fee/Status</th><th>Opponent Fee/Status</th>
+                  <th>Overall Status</th><th>Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredBookings.length === 0 ? (
                   <tr>
-                    <td colSpan="11" style={{ textAlign: 'center', color: '#888', padding: 20 }}>
+                    <td colSpan="8" style={{ textAlign: 'center', color: '#888', padding: 20 }}>
                       No bookings found
                     </td>
                   </tr>
                 ) : (
-                  filteredBookings.map((b) => (
-                    <tr key={b.id}>
-                      <td>{b.date ? b.date.substring(0, 10) : ''}</td>
-                      <td>{to12Hour(b.start_time?.substring(0,5))}</td>
-                      <td>{to12Hour(b.end_time?.substring(0,5))}</td>
-                      <td>{b.team_name}</td>
-                      <td>{b.format}</td>
-                      <td>{b.ground}</td>
-                      <td>₹{b.total_fee}</td>
-                      <td>₹{b.advance_paid}</td>
-                      <td>₹{b.balance}</td>
-                      <td>
-                        <span className={`status-badge status-${(b.status || '').replace(/\s/g, '').toLowerCase()}`}>
-                          {b.status}
-                        </span>
-                        {b.is_overridden && <div className="override-tag">Override: {b.override_note}</div>}
-                      </td>
-                      <td>
-                        <div className="action-buttons">
-                          <button className="btn-edit" onClick={() => handleEdit(b)}>Edit</button>
-                          {parseFloat(b.balance) > 0 && b.status !== 'Cancelled' && (
-                            <button className="btn-payment" onClick={() => openPaymentModal(b)}>Record Payment</button>
-                          )}
-                          {b.status === 'Pending' && (
-                            <button className="btn-override" onClick={() => setOverrideTarget(b)}>Confirm</button>
-                          )}
-                          {(b.status === 'Pending' || b.status === 'Booked' || b.status === 'Advance Paid') && (
-                            <button className="btn-cancel" onClick={() => setCancelTarget(b)}>Cancel</button>
-                          )}
-                          <button className="btn-delete" onClick={() => setDeleteTarget(b)}>Delete</button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))
+                  filteredBookings.map((b) => {
+                    const teamPayStatus = paymentStatus(b.team_fee, b.team_paid);
+                    const oppPayStatus = b.opponent_team_id ? paymentStatus(b.opponent_fee, b.opponent_paid) : null;
+                    return (
+                      <tr key={b.id}>
+                        <td>{b.date ? b.date.substring(0, 10) : ''}</td>
+                        <td>{to12Hour(b.start_time?.substring(0,5))} - {to12Hour(b.end_time?.substring(0,5))}</td>
+                        <td>{b.team_name}{b.opponent_team_name ? ` vs ${b.opponent_team_name}` : ''}</td>
+                        <td>{b.format} · {b.ball_type} · {b.team_size}</td>
+                        <td>
+                          ₹{b.team_paid}/₹{b.team_fee}
+                          <div><span className={`status-badge ${statusClass(teamPayStatus)}`}>{teamPayStatus}</span></div>
+                        </td>
+                        <td>
+                          {b.opponent_team_id ? (
+                            <>
+                              ₹{b.opponent_paid}/₹{b.opponent_fee}
+                              <div><span className={`status-badge ${statusClass(oppPayStatus)}`}>{oppPayStatus}</span></div>
+                            </>
+                          ) : '—'}
+                        </td>
+                        <td>
+                          <span className={`status-badge status-${(b.status || '').replace(/\s/g, '').toLowerCase()}`}>
+                            {b.status}
+                          </span>
+                          {b.is_overridden && <div className="override-tag">Override: {b.override_note}</div>}
+                        </td>
+                        <td>
+                          <div className="action-buttons">
+                            <button className="btn-edit" onClick={() => handleEdit(b)}>Edit</button>
+                            {parseFloat(b.team_balance) > 0 && b.status !== 'Cancelled' && (
+                              <button className="btn-payment" onClick={() => openPaymentModal(b, 'main')}>
+                                Pay ({b.team_name})
+                              </button>
+                            )}
+                            {b.opponent_team_id && parseFloat(b.opponent_balance) > 0 && b.status !== 'Cancelled' && (
+                              <button className="btn-payment" onClick={() => openPaymentModal(b, 'opponent')}>
+                                Pay ({b.opponent_team_name})
+                              </button>
+                            )}
+                            {b.status === 'Awaiting Confirmation' && (
+                              <button className="btn-override" onClick={() => setOverrideTarget(b)}>Confirm</button>
+                            )}
+                            {b.status !== 'Cancelled' && b.status !== 'Fully Settled' && (
+                              <button className="btn-cancel" onClick={() => setCancelTarget(b)}>Cancel</button>
+                            )}
+                            <button className="btn-delete" onClick={() => setDeleteTarget(b)}>Delete</button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>
@@ -489,12 +575,15 @@ function BookingsPage() {
       {paymentTarget && (
         <div className="modal-overlay">
           <div className="modal-box payment-modal">
-            <h3>Record Payment</h3>
+            <h3>Record Payment — {paymentTarget._forTeam === 'main' ? paymentTarget.team_name : paymentTarget.opponent_team_name}</h3>
             <p>
-              <strong>{paymentTarget.team_name}</strong> — {paymentTarget.date ? paymentTarget.date.substring(0, 10) : ''}
+              {paymentTarget.team_name}{paymentTarget.opponent_team_name ? ` vs ${paymentTarget.opponent_team_name}` : ''} — {paymentTarget.date ? paymentTarget.date.substring(0, 10) : ''}
               <br />
-              Total Fee: ₹{paymentTarget.total_fee} &nbsp;|&nbsp; Already Paid: ₹{paymentTarget.advance_paid} &nbsp;|&nbsp;
-              <strong>Balance: ₹{paymentTarget.balance}</strong>
+              {paymentTarget._forTeam === 'main' ? (
+                <>Fee: ₹{paymentTarget.team_fee} &nbsp;|&nbsp; Paid: ₹{paymentTarget.team_paid} &nbsp;|&nbsp; <strong>Balance: ₹{paymentTarget.team_balance}</strong></>
+              ) : (
+                <>Fee: ₹{paymentTarget.opponent_fee} &nbsp;|&nbsp; Paid: ₹{paymentTarget.opponent_paid} &nbsp;|&nbsp; <strong>Balance: ₹{paymentTarget.opponent_balance}</strong></>
+              )}
             </p>
 
             {paymentError && <div className="warning-box">⚠️ {paymentError}</div>}
